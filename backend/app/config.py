@@ -1,0 +1,8 @@
+import os
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://vault:vault@localhost:5434/vault")
+SESSION_TTL_HOURS = int(os.environ.get("SESSION_TTL_HOURS", "12"))
+
+# Used to answer /prelogin for unknown emails with a stable fake salt (see security.fake_salt)
+PRELOGIN_SECRET = os.environ.get("PRELOGIN_SECRET", "dev-only-change-me")
+DEFAULT_KDF_ITERATIONS = 600_000
