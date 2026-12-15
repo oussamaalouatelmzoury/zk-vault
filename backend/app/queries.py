@@ -23,3 +23,25 @@ WHERE s.token_hash = $1 AND s.expires_at > now()
 """
 
 DELETE_SESSION = "DELETE FROM sessions WHERE token_hash = $1"
+
+ITEM_COLUMNS = "id, iv, ciphertext, created_at, updated_at"
+
+LIST_ITEMS = f"""
+SELECT {ITEM_COLUMNS} FROM items
+WHERE user_id = $1
+ORDER BY created_at
+"""
+
+INSERT_ITEM = f"""
+INSERT INTO items (user_id, iv, ciphertext)
+VALUES ($1, $2, $3)
+RETURNING {ITEM_COLUMNS}
+"""
+
+UPDATE_ITEM = f"""
+UPDATE items SET iv = $3, ciphertext = $4, updated_at = now()
+WHERE id = $1 AND user_id = $2
+RETURNING {ITEM_COLUMNS}
+"""
+
+DELETE_ITEM = "DELETE FROM items WHERE id = $1 AND user_id = $2"
