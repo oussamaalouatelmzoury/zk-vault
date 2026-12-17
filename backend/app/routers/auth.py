@@ -3,8 +3,22 @@ from fastapi import APIRouter, HTTPException
 from app import queries
 from app.config import DEFAULT_KDF_ITERATIONS, SESSION_TTL_HOURS
 from app.deps import Conn, CurrentUser
-from app.schemas import LoginIn, LoginOut, Me, PreloginIn, PreloginOut, RegisterIn, Session
-from app.security import fake_salt, hash_auth_key, hash_token, new_session_token, verify_auth_key
+from app.schemas import (
+    LoginIn,
+    LoginOut,
+    Me,
+    PreloginIn,
+    PreloginOut,
+    RegisterIn,
+    Session,
+)
+from app.security import (
+    fake_salt,
+    hash_auth_key,
+    hash_token,
+    new_session_token,
+    verify_auth_key,
+)
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 

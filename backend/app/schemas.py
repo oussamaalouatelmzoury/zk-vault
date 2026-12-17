@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -44,3 +45,9 @@ class LoginOut(Session):
 class Me(BaseModel):
     email: str
     created_at: datetime
+
+
+class ItemOut(EncryptedBlob):
+    id: UUID
+    created_at: datetime
+    updated_at: datetime
