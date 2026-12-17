@@ -82,7 +82,7 @@ describe('items', () => {
     const key = await generateVaultKey()
     const blob = await encryptItem(ITEM, key)
     const bytes = Uint8Array.from(atob(blob.ciphertext), (c) => c.charCodeAt(0))
-    bytes[0] ^= 1 // flip one bit
+    bytes[0] = (bytes[0] ?? 0) ^ 1 // flip one bit// flip one bit
     const tampered = { ...blob, ciphertext: btoa(String.fromCharCode(...bytes)) }
 
     await expect(decryptItem(tampered, key)).rejects.toThrow()
