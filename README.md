@@ -1,0 +1,162 @@
+# zk-vault
+
+[![CI](https://github.com/oussamaalouatelmzoury/zk-vault/actions/workflows/ci.yml/badge.svg)](https://github.com/oussamaalouatelmzoury/zk-vault/actions/workflows/ci.yml)
+[![Deploy frontend](https://github.com/oussamaalouatelmzoury/zk-vault/actions/workflows/pages.yml/badge.svg)](https://github.com/oussamaalouatelmzoury/zk-vault/actions/workflows/pages.yml)
+
+A zero-knowledge password manager. Everything is encrypted in the browser with the Web Crypto API; the server only ever stores ciphertext and never sees the master password or the keys derived from it.
+
+**Live demo:** https://oussamaalouatelmzoury.github.io/zk-vault/
+**API docs:** https://zk-vault-api-bqnp.onrender.com/docs
+
+> The API runs on Render's free plan and sleeps when idle: the first request can take up to a minute.
+> This is a portfolio project. Do not store real passwords in the demo.
+
+## Stack
+
+| Layer    | Technology                                                 |
+| -------- | ---------------------------------------------------------- |
+| Frontend | Vue 3, TypeScript, Vite, Pinia, Vue Router, Web Crypto API |
+| Backend  | Python 3.13, FastAPI, asyncpg, Argon2id (argon2-cffi)      |
+| Database | PostgreSQL 17 (Neon in production, Docker locally)         |
+| Testing  | Vitest (crypto module), pytest against a real Postgres     |
+| CI/CD    | GitHub Actions, Render (API), GitHub Pages (frontend)      |
+
+## How it works
+
+```mermaid
+flowchart LR
+    P[Master password] -->|PBKDF2-SHA256<br/>600,000 iterations + salt| M[Master key]
+    M -->|HKDF 'zk-vault/auth'| A[Auth key]
+    M -->|HKDF 'zk-vault/encryption'| E[Encryption key]
+    A -->|sent to server,<br/>stored as Argon2id hash| S[(Server)]
+    E -->|AES-GCM wrap| VK[Vault key]
+    VK -->|wrapped copy| S
+    VK -->|AES-GCM, random IV per item| I[Encrypted items]
+    I --> S
+```
+
+1. **Key derivation.** The master password is stretched with PBKDF2-SHA256 (600,000 iterations, the current OWASP recommendation) and a random 16-byte salt per user. HKDF then splits the result into two independent keys.
+2. **Authentication.** Only the *auth key* is sent to the server, which hashes it again with Argon2id. A database leak gives an attacker neither the password nor anything that decrypts the vault.
+3. **Encryption.** A random AES-256 *vault key* encrypts every item. It is stored on the server wrapped (AES-GCM) by the *encryption key*, which never leaves the browser and is created as non-extractable.
+4. **Items.** Each item is serialised to JSON and encrypted with AES-GCM using a fresh 12-byte IV. The authentication tag means any tampering is detected on decryption.
+5. **Changing the master password** re-wraps the same vault key with keys derived from the new password. No item has to be re-encrypted, and every existing session is revoked.
+
+## Threat model
+
+### What the server knows
+
+| Stored on the server                                      | Readable by the server? |
+| --------------------------------------------------------- | ----------------------- |
+| Email address                                             | Yes                     |
+| KDF salt and iteration count                              | Yes (not secret)        |
+| Argon2id hash of the auth key                             | Yes, but not reversible |
+| Wrapped vault key                                         | No                      |
+| Item contents (titles, usernames, passwords, URLs, notes) | No                      |
+| Number of items, their sizes and timestamps               | Yes                     |
+
+### Protected against
+
+- **Database leak.** An attacker gets ciphertext and Argon2id hashes. To read anything they must guess the master password, paying PBKDF2 (600,000 iterations) for every guess.
+- **Curious or compromised server (passive).** The server never receives the master password, the master key or the encryption key, so it cannot decrypt the vault.
+- **Network eavesdropping.** TLS in production, and the password itself is never transmitted.
+- **Tampering with stored data.** AES-GCM authentication makes decryption fail if a single bit of an item or of the wrapped vault key is changed.
+- **User enumeration.** `/prelogin` returns a stable fake salt for unknown emails; a wrong key and an unknown email get the same error; verification runs against a dummy hash so timing is equal.
+- **Accessing other users' data (IDOR).** Every item query is scoped by the session's user id; foreign items return 404, not 403.
+- **Session theft after the fact.** Tokens are random, stored only as SHA-256 hashes, expire after 12 hours and are revoked on logout or password change.
+- **XSS and injected scripts.** A strict Content-Security-Policy (`script-src 'self'`, `connect-src` limited to the API) and no use of `v-html`.
+- **Unattended device.** The vault auto-locks after 5 minutes of inactivity and copied secrets are cleared from the clipboard after 30 seconds. Keys live only in memory: reloading the page locks the vault.
+
+### Not protected against
+
+- **A malicious server delivering modified JavaScript.** This is inherent to every web-based zero-knowledge app: you trust the code the site serves you. Browser extensions or desktop apps with signed releases reduce this risk.
+- **A compromised device** (malware, keyloggers, malicious browser extensions).
+- **Weak master passwords.** Key stretching slows down guessing but cannot save a password that is easy to guess. A 12-character minimum is enforced.
+- **Forgotten master passwords.** There is no recovery by design: nobody, including the server, can decrypt the vault without it.
+- **Metadata.** The server can see the email, the number of items, their approximate sizes and when they change.
+- **Online brute force.** There is no rate limiting on login yet (see roadmap). Each attempt still costs the attacker PBKDF2 on their side and Argon2id on the server.
+
+## API
+
+| Method | Path                       | Description                                               |
+| ------ | -------------------------- | --------------------------------------------------------- |
+| POST   | `/v1/auth/prelogin`        | KDF salt and iterations for an email (fake for unknown)   |
+| POST   | `/v1/auth/register`        | Create an account with the auth key and wrapped vault key |
+| POST   | `/v1/auth/login`           | Session token plus the wrapped vault key                  |
+| POST   | `/v1/auth/logout`          | Revoke the current session                                |
+| GET    | `/v1/auth/me`              | Current user                                              |
+| POST   | `/v1/auth/change-password` | Rotate salt, auth key and vault key wrapping              |
+| GET    | `/v1/items`                | List encrypted items                                      |
+| POST   | `/v1/items`                | Store an encrypted item                                   |
+| PUT    | `/v1/items/{id}`           | Replace an encrypted item                                 |
+| DELETE | `/v1/items/{id}`           | Delete an item                                            |
+| GET    | `/health`                  | Liveness and database check                               |
+
+Authentication uses `Authorization: Bearer <token>` rather than cookies: the frontend and the API are on different origins, and bearer tokens avoid CSRF entirely.
+
+## Running locally
+
+Requirements: Docker, Python 3.13, Node 22 (see `.nvmrc`).
+
+```bash
+# Database (port 5434)
+docker compose up -d db
+
+# Backend on http://localhost:8000
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+fastapi dev app/main.py
+
+# Frontend on http://localhost:5173
+cd frontend
+npm install
+npm run dev
+```
+
+| Variable            | Default                                         | Purpose                                  |
+| ------------------- | ----------------------------------------------- | ---------------------------------------- |
+| `DATABASE_URL`      | `postgresql://vault:vault@localhost:5434/vault` | PostgreSQL connection                    |
+| `CORS_ORIGINS`      | `http://localhost:5173`                         | Comma-separated allowed frontend origins |
+| `PRELOGIN_SECRET`   | `dev-only-change-me`                            | HMAC key for fake salts                  |
+| `SESSION_TTL_HOURS` | `12`                                            | Session lifetime                         |
+| `VITE_API_URL`      | `http://localhost:8000`                         | API used by the frontend                 |
+
+## Tests
+
+```bash
+# Backend: integration tests against the Docker database
+cd backend && pytest -v
+
+# Frontend: crypto module and password generator
+cd frontend && npm run test:unit -- --run
+```
+
+The backend tests cover the full auth flow, the user-enumeration defences, password change, item isolation between users, input validation and security headers. The frontend tests cover key derivation, wrapping, re-wrapping, encryption round-trips, tamper detection and the password generator.
+
+CI runs linting (ruff), type checking (vue-tsc), both test suites and a production build on every pull request. `main` is protected and only accepts changes through pull requests with green checks.
+
+## Project structure
+
+```
+backend/
+  app/
+    routers/       auth and items endpoints
+    security.py    Argon2id, session tokens, fake salts
+    queries.py     SQL
+    schema.sql     tables, created at startup under an advisory lock
+  tests/
+frontend/
+  src/
+    crypto/        key derivation, wrapping, item encryption, generator
+    api/           typed API client
+    stores/        session (keys in memory) and decrypted vault
+    composables/   auto-lock and clipboard clearing
+    views/         auth, vault and settings
+```
+
+## Roadmap
+
+- Rate limiting on `/login` and `/prelogin`
+- Encrypted export and import
+- Argon2id in the browser (WebAssembly) instead of PBKDF2
+- Browser extension with autofill
