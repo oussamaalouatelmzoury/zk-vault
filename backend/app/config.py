@@ -6,3 +6,10 @@ SESSION_TTL_HOURS = int(os.environ.get("SESSION_TTL_HOURS", "12"))
 # Used to answer /prelogin for unknown emails with a stable fake salt (see security.fake_salt)
 PRELOGIN_SECRET = os.environ.get("PRELOGIN_SECRET", "dev-only-change-me")
 DEFAULT_KDF_ITERATIONS = 600_000
+
+# Comma-separated list of frontend origins allowed to call the API
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if o.strip()
+]
