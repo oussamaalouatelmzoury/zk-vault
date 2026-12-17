@@ -7,6 +7,9 @@ import ItemForm from '@/components/ItemForm.vue'
 import type { VaultItem } from '@/crypto'
 import { useSessionStore } from '@/stores/session'
 import { useVaultStore } from '@/stores/vault'
+import { CLIPBOARD_SECONDS, copySecret } from '@/composables/clipboard'
+import { useAutoLock } from '@/composables/useAutoLock'
+
 
 const session = useSessionStore()
 const vault = useVaultStore()
@@ -53,9 +56,9 @@ const remove = (id: string, title: string) =>
   })
 
 async function copy(text: string, what: string) {
-  await navigator.clipboard.writeText(text)
-  message.value = `${what} copied`
-  setTimeout(() => (message.value = ''), 2000)
+  await copySecret(text)
+  message.value = `${what} copied. Clipboard clears in ${CLIPBOARD_SECONDS}s.`
+  setTimeout(() => (message.value = ''), 3000)
 }
 
 async function logout() {
@@ -67,6 +70,8 @@ function lock() {
   session.lock()
   router.push({ name: 'login' })
 }
+
+useAutoLock(lock, 5)
 </script>
 
 <template>
