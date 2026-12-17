@@ -46,6 +46,7 @@ class Me(BaseModel):
     email: str
     created_at: datetime
 
+
 class ItemOut(EncryptedBlob):
     id: UUID
     created_at: datetime
