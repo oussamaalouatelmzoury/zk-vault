@@ -40,6 +40,7 @@ export default defineConfig(({ mode }) => {
   const apiOrigin = new URL(env.VITE_API_URL || 'http://localhost:8000').origin
 
   return {
+    base: mode === 'production' ? '/zk-vault/' : '/',
     plugins: [vue(), mode === 'development' && vueDevTools(), contentSecurityPolicy(apiOrigin)],
     resolve: {
       alias: {
