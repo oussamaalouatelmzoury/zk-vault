@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app import db
+from app.config import CORS_ORIGINS
 from app.routers import auth, items
 
 
@@ -21,7 +23,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.include_router(auth.router)
+# Bearer tokens, no cookies: allow_credentials stays off
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+
 app.include_router(auth.router)
 app.include_router(items.router)
 
