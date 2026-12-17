@@ -67,4 +67,25 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .error { color: var(--danger); margin: 0; }
 .switch { margin-top: 1.5rem; font-size: 0.9rem; color: var(--muted); }
 a { color: var(--accent); }
+
+.muted { color: var(--muted); }
+.row { display: flex; gap: 0.5rem; align-items: center; }
+.row.end { justify-content: flex-end; }
+.row input { flex: 1; min-width: 0; }
+button.ghost {
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  font-weight: 500;
+  padding: 0.45rem 0.75rem;
+}
+button.ghost.danger { color: var(--danger); }
+textarea {
+  padding: 0.65rem 0.75rem; font: inherit; color: var(--text);
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px; resize: vertical;
+}
+.item-form {
+  display: grid; gap: 0.9rem; padding: 1rem; margin-bottom: 1rem;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+}
 </style>
