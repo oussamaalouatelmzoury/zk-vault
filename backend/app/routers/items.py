@@ -25,9 +25,7 @@ async def create_item(body: EncryptedBlob, user: CurrentUser, conn: Conn):
 
 @router.put("/{item_id}", response_model=ItemOut)
 async def update_item(item_id: UUID, body: EncryptedBlob, user: CurrentUser, conn: Conn):
-    row = await conn.fetchrow(
-        queries.UPDATE_ITEM, item_id, user["id"], body.iv, body.ciphertext
-    )
+    row = await conn.fetchrow(queries.UPDATE_ITEM, item_id, user["id"], body.iv, body.ciphertext)
     if row is None:
         raise HTTPException(404, NOT_FOUND)
     return dict(row)
