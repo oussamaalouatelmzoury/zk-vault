@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api'
 import ItemForm from '@/components/ItemForm.vue'
+import { CLIPBOARD_SECONDS, copySecret } from '@/composables/clipboard'
+import { useAutoLock } from '@/composables/useAutoLock'
 import type { VaultItem } from '@/crypto'
 import { useSessionStore } from '@/stores/session'
 import { useVaultStore } from '@/stores/vault'
-import { CLIPBOARD_SECONDS, copySecret } from '@/composables/clipboard'
-import { useAutoLock } from '@/composables/useAutoLock'
-
 
 const session = useSessionStore()
 const vault = useVaultStore()
@@ -79,6 +78,7 @@ useAutoLock(lock, 5)
     <header>
       <h1>Vault</h1>
       <span class="muted">{{ session.email }}</span>
+      <RouterLink class="ghost-link" to="/settings">Settings</RouterLink>
       <button class="ghost" @click="lock">Lock</button>
       <button class="ghost" @click="logout">Log out</button>
     </header>
@@ -127,6 +127,7 @@ useAutoLock(lock, 5)
 .vault { max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
 header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; }
 header h1 { margin: 0; margin-right: auto; }
+.ghost-link { font-size: 0.9rem; text-decoration: none; }
 ul { list-style: none; padding: 0; display: grid; gap: 0.75rem; }
 li {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem;

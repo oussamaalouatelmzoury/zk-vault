@@ -4,6 +4,8 @@ from app import queries
 from app.config import DEFAULT_KDF_ITERATIONS, SESSION_TTL_HOURS
 from app.deps import Conn, CurrentUser
 from app.schemas import (
+    ChangePasswordIn,
+    DeleteAccountIn,
     LoginIn,
     LoginOut,
     Me,
@@ -29,6 +31,13 @@ async def start_session(conn, user_id) -> dict:
         queries.INSERT_SESSION, hash_token(token), user_id, SESSION_TTL_HOURS
     )
     return {"token": token, "expires_at": expires_at}
+
+
+async def check_auth_key(conn, user_id, auth_key: str, message: str) -> None:
+    """Ask for the password again before sensitive actions. 403, not 401: the session is valid."""
+    stored_hash = await conn.fetchval(queries.AUTH_HASH_BY_ID, user_id)
+    if not await verify_auth_key(stored_hash, auth_key):
+        raise HTTPException(403, message)
 
 
 @router.post("/prelogin", response_model=PreloginOut)
@@ -79,3 +88,37 @@ async def logout(user: CurrentUser, conn: Conn):
 @router.get("/me", response_model=Me)
 async def me(user: CurrentUser):
     return user
+
+
+@router.post("/change-password", response_model=Session)
+async def change_password(body: ChangePasswordIn, user: CurrentUser, conn: Conn):
+    """Replace the KDF salt, auth key and wrapped vault key.
+
+    Items are not re-encrypted: the vault key stays the same, only its wrapping changes.
+    Every session is revoked and a fresh one is returned.
+    """
+    await check_auth_key(conn, user["id"], body.current_auth_key, "Current password is incorrect")
+
+    auth_hash = await hash_auth_key(body.auth_key)
+    async with conn.transaction():
+        await conn.execute(
+            queries.UPDATE_CREDENTIALS,
+            user["id"],
+            body.kdf_salt,
+            body.kdf_iterations,
+            auth_hash,
+            body.vault_key.iv,
+            body.vault_key.ciphertext,
+        )
+        await conn.execute(queries.DELETE_USER_SESSIONS, user["id"])
+        return await start_session(conn, user["id"])
+
+
+@router.delete("/account", status_code=204)
+async def delete_account(body: DeleteAccountIn, user: CurrentUser, conn: Conn):
+    """Permanently delete the account, its sessions and every item (GDPR right to erasure).
+
+    Requires the auth key again, so a stolen session token alone cannot wipe a vault.
+    """
+    await check_auth_key(conn, user["id"], body.auth_key, "Password is incorrect")
+    await conn.execute(queries.DELETE_USER, user["id"])

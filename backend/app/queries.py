@@ -45,3 +45,17 @@ RETURNING {ITEM_COLUMNS}
 """
 
 DELETE_ITEM = "DELETE FROM items WHERE id = $1 AND user_id = $2"
+
+# Sessions and items go with it (ON DELETE CASCADE)
+DELETE_USER = "DELETE FROM users WHERE id = $1"
+
+AUTH_HASH_BY_ID = "SELECT auth_hash FROM users WHERE id = $1"
+
+UPDATE_CREDENTIALS = """
+UPDATE users
+SET kdf_salt = $2, kdf_iterations = $3, auth_hash = $4,
+    vault_key_iv = $5, vault_key_ciphertext = $6
+WHERE id = $1
+"""
+
+DELETE_USER_SESSIONS = "DELETE FROM sessions WHERE user_id = $1"

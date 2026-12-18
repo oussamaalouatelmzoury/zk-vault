@@ -51,3 +51,15 @@ class ItemOut(EncryptedBlob):
     id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class DeleteAccountIn(BaseModel):
+    auth_key: str = Field(pattern=BASE64, min_length=44, max_length=44)
+
+
+class ChangePasswordIn(BaseModel):
+    current_auth_key: str = Field(pattern=BASE64, min_length=44, max_length=44)
+    kdf_salt: str = Field(pattern=BASE64, min_length=24, max_length=24)
+    kdf_iterations: int = Field(ge=100_000, le=10_000_000)
+    auth_key: str = Field(pattern=BASE64, min_length=44, max_length=44)
+    vault_key: EncryptedBlob
