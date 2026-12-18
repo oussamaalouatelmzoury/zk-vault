@@ -75,14 +75,21 @@ export async function wrapVaultKey(
   return { iv: toBase64(iv), ciphertext: toBase64(wrapped) }
 }
 
-/** Decrypt the vault key. Fails if the password was wrong or the data was tampered with. */
-export const unwrapVaultKey = (blob: EncryptedBlob, encryptionKey: CryptoKey): Promise<CryptoKey> =>
+/**
+ * Decrypt the vault key. Fails if the password was wrong or the data was tampered with.
+ * `extractable` is only true while changing the master password, so the key can be wrapped again.
+ */
+export const unwrapVaultKey = (
+  blob: EncryptedBlob,
+  encryptionKey: CryptoKey,
+  extractable = false,
+): Promise<CryptoKey> =>
   crypto.subtle.unwrapKey(
     'raw',
     fromBase64(blob.ciphertext),
     encryptionKey,
     { name: 'AES-GCM', iv: fromBase64(blob.iv) },
     { name: 'AES-GCM', length: 256 },
-    false, // once unwrapped, the vault key cannot be exported again
+    extractable,
     ['encrypt', 'decrypt'],
   )

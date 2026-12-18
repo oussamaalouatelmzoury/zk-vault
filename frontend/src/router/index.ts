@@ -19,6 +19,7 @@ const router = createRouter({
     { path: '/login', name: 'login', component: AuthView, props: { mode: 'login' }, meta: { guest: true } },
     { path: '/register', name: 'register', component: AuthView, props: { mode: 'register' }, meta: { guest: true } },
     { path: '/vault', name: 'vault', component: () => import('@/views/VaultView.vue'), meta: { requiresUnlock: true } },
+    { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { requiresUnlock: true } },
     { path: '/:pathMatch(.*)*', redirect: '/vault' },
   ],
 })
