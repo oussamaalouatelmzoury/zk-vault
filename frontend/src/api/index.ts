@@ -51,19 +51,24 @@ export interface StoredItem extends EncryptedBlob {
   created_at: string
   updated_at: string
 }
+export interface NewCredentials {
+  kdf_salt: string
+  kdf_iterations: number
+  auth_key: string
+  vault_key: EncryptedBlob
+}
 
 export const api = {
   prelogin: (email: string) => request<Prelogin>('POST', '/v1/auth/prelogin', { email }),
-  register: (body: {
-    email: string
-    kdf_salt: string
-    kdf_iterations: number
-    auth_key: string
-    vault_key: EncryptedBlob
-  }) => request<Session>('POST', '/v1/auth/register', body),
+  register: (body: NewCredentials & { email: string }) =>
+    request<Session>('POST', '/v1/auth/register', body),
   login: (email: string, authKey: string) =>
     request<LoginResult>('POST', '/v1/auth/login', { email, auth_key: authKey }),
   logout: () => request<void>('POST', '/v1/auth/logout'),
+  changePassword: (body: NewCredentials & { current_auth_key: string }) =>
+    request<Session>('POST', '/v1/auth/change-password', body),
+  deleteAccount: (authKey: string) =>
+    request<void>('DELETE', '/v1/auth/account', { auth_key: authKey }),
 
   listItems: () => request<StoredItem[]>('GET', '/v1/items'),
   createItem: (blob: EncryptedBlob) => request<StoredItem>('POST', '/v1/items', blob),
