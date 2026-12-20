@@ -29,7 +29,7 @@ A zero-knowledge password manager. Everything is encrypted in the browser with t
 | Frontend | Vue 3, TypeScript, Vite, Pinia, Vue Router, Web Crypto API                   |
 | Backend  | Python 3.13, FastAPI, asyncpg, Argon2id (argon2-cffi)                        |
 | Database | PostgreSQL 17 (Neon in production, Docker locally)                           |
-| Testing  | Vitest (crypto, TOTP), pytest against a real Postgres, Playwright end-to-end |
+| Testing  | Vitest (crypto, TOTP, backups), pytest against a real Postgres, Playwright   |
 | CI/CD    | GitHub Actions, Render (API), GitHub Pages (frontend)                        |
 
 ## How it works
@@ -53,6 +53,7 @@ flowchart LR
 5. **Two-factor codes.** Items can hold a TOTP secret (base32 or an `otpauth://` link). The codes are computed in the browser with HMAC from the Web Crypto API (RFC 6238), and the secret is encrypted with the rest of the item.
 6. **Changing the master password** re-wraps the same vault key with keys derived from the new password. No item has to be re-encrypted, and every existing session is revoked.
 7. **Deleting the account** requires the master password again and removes the user, every session and every item.
+8. **Backups.** Exports are a single JSON file encrypted with AES-GCM under a key derived (PBKDF2, 600,000 iterations) from a backup password chosen at export time, independent of the master password. Imports accept those backups or CSV exports from Chrome, Edge, Firefox, Bitwarden and 1Password; everything is encrypted in the browser before it is uploaded.
 
 ## Threat model
 
@@ -79,16 +80,18 @@ flowchart LR
 - **Session theft after the fact.** Tokens are random, stored only as SHA-256 hashes, expire after 12 hours and are revoked on logout or password change. A stolen token alone cannot change the password or delete the account: both require the master password.
 - **XSS and injected scripts.** A strict Content-Security-Policy (`script-src 'self'`, `connect-src` limited to the API) and no use of `v-html`.
 - **Unattended device.** The vault auto-locks after 5 minutes of inactivity and copied secrets are cleared from the clipboard after 30 seconds. Keys live only in memory: reloading the page locks the vault.
+- **Leaked or tampered backups.** A backup file is useless without its backup password, and any change to it makes decryption fail. Imported files are treated as untrusted: their KDF parameters are bounded and every item is validated.
 
 ### Not protected against
 
 - **A malicious server delivering modified JavaScript.** This is inherent to every web-based zero-knowledge app: you trust the code the site serves you. Browser extensions or desktop apps with signed releases reduce this risk.
 - **A compromised device** (malware, keyloggers, malicious browser extensions).
-- **Weak master passwords.** Key stretching slows down guessing but cannot save a password that is easy to guess. A 12-character minimum is enforced.
+- **Weak master or backup passwords.** Key stretching slows down guessing but cannot save a password that is easy to guess. A 12-character minimum is enforced for both.
 - **Forgotten master passwords.** There is no recovery by design: nobody, including the server, can decrypt the vault without it.
 - **Metadata.** The server can see the email, the number of items, their approximate sizes and when they change.
 - **Targeted lockout.** The login limit is per email, so someone who knows your email can keep your account locked for 15 minutes at a time. They still cannot get in.
 - **2FA in the same vault.** Storing TOTP secrets next to the passwords is convenient, but whoever unlocks the vault gets both factors. Keep 2FA for critical accounts (email, bank) in a separate authenticator app.
+- **CSV files on disk.** Exports from other password managers are plaintext. zk-vault encrypts them on import, but the original file stays on your disk until you delete it.
 
 ## API
 
@@ -107,7 +110,7 @@ flowchart LR
 | DELETE | `/v1/items/{id}`           | Delete an item                                            |
 | GET    | `/health`                  | Liveness and database check                               |
 
-Authentication uses `Authorization: Bearer <token>` rather than cookies: the frontend and the API are on different origins, and bearer tokens avoid CSRF entirely.
+Authentication uses `Authorization: Bearer <token>` rather than cookies: the frontend and the API are on different origins, and bearer tokens avoid CSRF entirely. Backups need no endpoint of their own: export and import happen in the browser on top of the item API.
 
 ## Running locally
 
@@ -145,16 +148,16 @@ npm run dev
 # Backend: integration tests against the Docker database
 cd backend && pytest -v
 
-# Frontend: crypto module, password generator and TOTP
+# Frontend: crypto, password generator, TOTP, backups and CSV import
 cd frontend && npm run test:unit -- --run
 
 # End to end: real browser, real API, real database
 cd frontend && npx playwright install chromium && npm run test:e2e
 ```
 
-The backend tests cover the full auth flow, the user-enumeration defences, login rate limiting, password change, account deletion, item isolation between users, input validation and security headers. The frontend tests cover key derivation, wrapping, re-wrapping, encryption round-trips, tamper detection, the password generator and TOTP against the RFC 6238 test vectors.
+The backend tests cover the full auth flow, the user-enumeration defences, login rate limiting, password change, account deletion, item isolation between users, input validation and security headers. The frontend tests cover key derivation, wrapping, re-wrapping, encryption round-trips, tamper detection, the password generator, TOTP against the RFC 6238 test vectors, encrypted backups (wrong password, modified file, hostile parameters) and CSV parsing for each supported password manager.
 
-The end-to-end tests drive Chromium through registration, items, the generator, TOTP (checked against an independent implementation), lock and reload, clipboard clearing and auto-lock (with a simulated clock), password change and account deletion. One test records every request to the API and asserts that no plaintext (master password, titles, usernames, passwords or 2FA secrets) ever leaves the browser.
+The end-to-end tests drive Chromium through registration, items, the generator, TOTP (checked against an independent implementation), lock and reload, clipboard clearing and auto-lock (with a simulated clock), password change, account deletion, and exporting a backup from one account and importing it into another. Two tests check that no plaintext (master password, titles, usernames, passwords or 2FA secrets) ever leaves the browser: one records every request to the API, the other reads the downloaded backup file.
 
 CI runs linting (ruff), type checking (vue-tsc), the three test suites and a production build on every pull request. `main` is protected and only accepts changes through pull requests with green checks.
 
@@ -176,16 +179,16 @@ frontend/
   e2e/             Playwright end-to-end tests
   src/
     crypto/        key derivation, wrapping, item encryption, generator, TOTP
+    backup/        encrypted backups and CSV import
     api/           typed API client
     stores/        session (keys in memory) and decrypted vault
     composables/   auto-lock and clipboard clearing
-    components/    item form and live 2FA code
+    components/    item form, live 2FA code, backup panel
     views/         auth, vault and settings
 ```
 
 ## Roadmap
 
-- Encrypted export and import
 - Argon2id in the browser (WebAssembly) instead of PBKDF2
 - Browser extension with autofill
 
