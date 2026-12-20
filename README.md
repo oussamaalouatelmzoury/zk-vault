@@ -2,6 +2,16 @@
 
 [![CI](https://github.com/oussamaalouatelmzoury/zk-vault/actions/workflows/ci.yml/badge.svg)](https://github.com/oussamaalouatelmzoury/zk-vault/actions/workflows/ci.yml)
 [![Deploy frontend](https://github.com/oussamaalouatelmzoury/zk-vault/actions/workflows/pages.yml/badge.svg)](https://github.com/oussamaalouatelmzoury/zk-vault/actions/workflows/pages.yml)
+[![Release](https://img.shields.io/github/v/release/oussamaalouatelmzoury/zk-vault)](https://github.com/oussamaalouatelmzoury/zk-vault/releases)
+[![License: MIT](https://img.shields.io/github/license/oussamaalouatelmzoury/zk-vault)](LICENSE)
+
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Playwright](https://img.shields.io/badge/tested_with-Playwright-2EAD33?logo=playwright&logoColor=white)
+![Web Crypto](https://img.shields.io/badge/crypto-Web_Crypto_API-555)
 
 A zero-knowledge password manager. Everything is encrypted in the browser with the Web Crypto API; the server only ever stores ciphertext and never sees the master password or the keys derived from it.
 
@@ -13,13 +23,13 @@ A zero-knowledge password manager. Everything is encrypted in the browser with t
 
 ## Stack
 
-| Layer    | Technology                                                 |
-| -------- | ---------------------------------------------------------- |
-| Frontend | Vue 3, TypeScript, Vite, Pinia, Vue Router, Web Crypto API |
-| Backend  | Python 3.13, FastAPI, asyncpg, Argon2id (argon2-cffi)      |
-| Database | PostgreSQL 17 (Neon in production, Docker locally)         |
-| Testing  | Vitest (crypto module), pytest against a real Postgres     |
-| CI/CD    | GitHub Actions, Render (API), GitHub Pages (frontend)      |
+| Layer    | Technology                                                                    |
+| -------- | ----------------------------------------------------------------------------- |
+| Frontend | Vue 3, TypeScript, Vite, Pinia, Vue Router, Web Crypto API                    |
+| Backend  | Python 3.13, FastAPI, asyncpg, Argon2id (argon2-cffi)                         |
+| Database | PostgreSQL 17 (Neon in production, Docker locally)                            |
+| Testing  | Vitest (crypto, TOTP), pytest against a real Postgres, Playwright end-to-end  |
+| CI/CD    | GitHub Actions, Render (API), GitHub Pages (frontend)                         |
 
 ## How it works
 
@@ -47,19 +57,19 @@ flowchart LR
 
 ### What the server knows
 
-| Stored on the server                                               | Readable by the server? |
-| ------------------------------------------------------------------ | ----------------------- |
-| Email address                                                      | Yes                     |
-| KDF salt and iteration count                                       | Yes (not secret)        |
-| Argon2id hash of the auth key                                      | Yes, but not reversible |
-| Wrapped vault key                                                  | No                      |
-| Item contents (titles, usernames, passwords, URLs, notes, 2FA secrets) | No                  |
-| Number of items, their sizes and timestamps                        | Yes                     |
+| Stored on the server                                                   | Readable by the server? |
+| ---------------------------------------------------------------------- | ----------------------- |
+| Email address                                                          | Yes                     |
+| KDF salt and iteration count                                           | Yes (not secret)        |
+| Argon2id hash of the auth key                                          | Yes, but not reversible |
+| Wrapped vault key                                                      | No                      |
+| Item contents (titles, usernames, passwords, URLs, notes, 2FA secrets) | No                      |
+| Number of items, their sizes and timestamps                            | Yes                     |
 
 ### Protected against
 
 - **Database leak.** An attacker gets ciphertext and Argon2id hashes. To read anything they must guess the master password, paying PBKDF2 (600,000 iterations) for every guess.
-- **Curious or compromised server (passive).** The server never receives the master password, the master key or the encryption key, so it cannot decrypt the vault.
+- **Curious or compromised server (passive).** The server never receives the master password, the master key or the encryption key, so it cannot decrypt the vault. An end-to-end test records every request the browser sends and checks that none of them contains plaintext.
 - **Network eavesdropping.** TLS in production, and the password itself is never transmitted.
 - **Tampering with stored data.** AES-GCM authentication makes decryption fail if a single bit of an item or of the wrapped vault key is changed.
 - **User enumeration.** `/prelogin` returns a stable fake salt for unknown emails; a wrong key and an unknown email get the same error; verification runs against a dummy hash so timing is equal.
@@ -118,15 +128,15 @@ npm install
 npm run dev
 ```
 
-| Variable               | Default                                         | Purpose                                     |
-| ---------------------- | ----------------------------------------------- | ------------------------------------------- |
-| `DATABASE_URL`         | `postgresql://vault:vault@localhost:5434/vault` | PostgreSQL connection                       |
-| `CORS_ORIGINS`         | `http://localhost:5173`                         | Comma-separated allowed frontend origins    |
-| `PRELOGIN_SECRET`      | `dev-only-change-me`                            | HMAC key for fake salts                     |
-| `SESSION_TTL_HOURS`    | `12`                                            | Session lifetime                            |
-| `LOGIN_MAX_FAILURES`   | `5`                                             | Failed logins per email before `429`        |
-| `LOGIN_WINDOW_MINUTES` | `15`                                            | Window for counting failed logins           |
-| `VITE_API_URL`         | `http://localhost:8000`                         | API used by the frontend                    |
+| Variable               | Default                                         | Purpose                                  |
+| ---------------------- | ----------------------------------------------- | ---------------------------------------- |
+| `DATABASE_URL`         | `postgresql://vault:vault@localhost:5434/vault` | PostgreSQL connection                    |
+| `CORS_ORIGINS`         | `http://localhost:5173`                         | Comma-separated allowed frontend origins |
+| `PRELOGIN_SECRET`      | `dev-only-change-me`                            | HMAC key for fake salts                  |
+| `SESSION_TTL_HOURS`    | `12`                                            | Session lifetime                         |
+| `LOGIN_MAX_FAILURES`   | `5`                                             | Failed logins per email before `429`     |
+| `LOGIN_WINDOW_MINUTES` | `15`                                            | Window for counting failed logins        |
+| `VITE_API_URL`         | `http://localhost:8000`                         | API used by the frontend                 |
 
 ## Tests
 
@@ -136,11 +146,16 @@ cd backend && pytest -v
 
 # Frontend: crypto module, password generator and TOTP
 cd frontend && npm run test:unit -- --run
+
+# End to end: real browser, real API, real database
+cd frontend && npx playwright install chromium && npm run test:e2e
 ```
 
 The backend tests cover the full auth flow, the user-enumeration defences, login rate limiting, password change, account deletion, item isolation between users, input validation and security headers. The frontend tests cover key derivation, wrapping, re-wrapping, encryption round-trips, tamper detection, the password generator and TOTP against the RFC 6238 test vectors.
 
-CI runs linting (ruff), type checking (vue-tsc), both test suites and a production build on every pull request. `main` is protected and only accepts changes through pull requests with green checks.
+The end-to-end tests drive Chromium through registration, items, the generator, TOTP (checked against an independent implementation), lock and reload, clipboard clearing and auto-lock (with a simulated clock), password change and account deletion. One test records every request to the API and asserts that no plaintext (master password, titles, usernames, passwords or 2FA secrets) ever leaves the browser.
+
+CI runs linting (ruff), type checking (vue-tsc), the three test suites and a production build on every pull request. `main` is protected and only accepts changes through pull requests with green checks.
 
 ## Project structure
 
@@ -153,6 +168,7 @@ backend/
     schema.sql     tables, created at startup under an advisory lock
   tests/
 frontend/
+  e2e/             Playwright end-to-end tests
   src/
     crypto/        key derivation, wrapping, item encryption, generator, TOTP
     api/           typed API client
@@ -164,7 +180,10 @@ frontend/
 
 ## Roadmap
 
-- End-to-end tests with Playwright
 - Encrypted export and import
 - Argon2id in the browser (WebAssembly) instead of PBKDF2
 - Browser extension with autofill
+
+## License
+
+[MIT](LICENSE)
