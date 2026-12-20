@@ -13,3 +13,7 @@ CORS_ORIGINS = [
     for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
     if o.strip()
 ]
+
+# Failed logins allowed per email inside the window before answering 429
+LOGIN_MAX_FAILURES = int(os.environ.get("LOGIN_MAX_FAILURES", "5"))
+LOGIN_WINDOW_MINUTES = int(os.environ.get("LOGIN_WINDOW_MINUTES", "15"))

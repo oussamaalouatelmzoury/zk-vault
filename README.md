@@ -66,6 +66,7 @@ flowchart LR
 - **Session theft after the fact.** Tokens are random, stored only as SHA-256 hashes, expire after 12 hours and are revoked on logout or password change. A stolen token alone cannot change the password or delete the account: both require the master password.
 - **XSS and injected scripts.** A strict Content-Security-Policy (`script-src 'self'`, `connect-src` limited to the API) and no use of `v-html`.
 - **Unattended device.** The vault auto-locks after 5 minutes of inactivity and copied secrets are cleared from the clipboard after 30 seconds. Keys live only in memory: reloading the page locks the vault.
+- **Online brute force.** After 5 failed logins for an email within 15 minutes the API answers `429` with `Retry-After`. Unknown emails are counted the same way, so the limit does not reveal which accounts exist.
 
 ### Not protected against
 
@@ -75,6 +76,7 @@ flowchart LR
 - **Forgotten master passwords.** There is no recovery by design: nobody, including the server, can decrypt the vault without it.
 - **Metadata.** The server can see the email, the number of items, their approximate sizes and when they change.
 - **Online brute force.** There is no rate limiting on login yet (see roadmap). Each attempt still costs the attacker PBKDF2 on their side and Argon2id on the server.
+- **Targeted lockout.** The limit is per email, so someone who knows your email can keep your account locked for 15 minutes at a time. They still cannot get in.
 
 ## API
 
