@@ -1,7 +1,12 @@
 from fastapi import APIRouter, HTTPException
 
 from app import queries
-from app.config import DEFAULT_KDF_ITERATIONS, SESSION_TTL_HOURS
+from app.config import (
+    DEFAULT_KDF_ITERATIONS,
+    LOGIN_MAX_FAILURES,
+    LOGIN_WINDOW_MINUTES,
+    SESSION_TTL_HOURS,
+)
 from app.deps import Conn, CurrentUser
 from app.schemas import (
     ChangePasswordIn,
@@ -71,10 +76,27 @@ async def register(body: RegisterIn, conn: Conn):
 
 @router.post("/login", response_model=LoginOut)
 async def login(body: LoginIn, conn: Conn):
-    """Check the auth key and return a session token plus the encrypted vault key."""
-    row = await conn.fetchrow(queries.USER_BY_EMAIL, body.email.lower())
+    """Check the auth key and return a session token plus the encrypted vault key.
+
+    After LOGIN_MAX_FAILURES failed attempts for an email inside the window, answer 429.
+    Unknown emails are counted too, so the limit does not reveal which accounts exist.
+    """
+    email = body.email.lower()
+
+    failures = await conn.fetchval(queries.RECENT_FAILURES, email, LOGIN_WINDOW_MINUTES)
+    if failures >= LOGIN_MAX_FAILURES:
+        raise HTTPException(
+            429,
+            "Too many failed attempts. Try again later.",
+            headers={"Retry-After": str(LOGIN_WINDOW_MINUTES * 60)},
+        )
+
+    row = await conn.fetchrow(queries.USER_BY_EMAIL, email)
     if not await verify_auth_key(row["auth_hash"] if row else None, body.auth_key):
+        await conn.execute(queries.INSERT_FAILURE, email)
         raise HTTPException(401, "Invalid email or password")
+
+    await conn.execute(queries.CLEAR_FAILURES, email)
     session = await start_session(conn, row["id"])
     vault_key = {"iv": row["vault_key_iv"], "ciphertext": row["vault_key_ciphertext"]}
     return {**session, "vault_key": vault_key}

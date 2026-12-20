@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import db
+from app import db, queries
 from app.config import CORS_ORIGINS
 from app.routers import auth, items
 
@@ -12,6 +12,8 @@ from app.routers import auth, items
 async def lifespan(app: FastAPI):
     await db.connect()
     await db.init_schema()
+    async with db.pool.acquire() as conn:
+        await conn.execute(queries.PURGE_OLD_FAILURES)  # housekeeping on each start
     yield
     await db.close()
 

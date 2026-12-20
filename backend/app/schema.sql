@@ -33,3 +33,10 @@ CREATE TABLE IF NOT EXISTS items (
 );
 
 CREATE INDEX IF NOT EXISTS items_user_idx ON items (user_id);
+
+CREATE TABLE IF NOT EXISTS login_failures (
+    id         bigserial PRIMARY KEY,
+    email      text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_failures_email_idx ON login_failures (email, created_at);
