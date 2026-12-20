@@ -33,3 +33,6 @@ npm-debug.log*
 # Playwright
 frontend/test-results/
 frontend/playwright-report/
+
+# Raw demo recording (only the GIF is committed)
+docs/*.webm
