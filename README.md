@@ -11,9 +11,10 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![Playwright](https://img.shields.io/badge/tested_with-Playwright-2EAD33?logo=playwright&logoColor=white)
-![Web Crypto](https://img.shields.io/badge/crypto-Web_Crypto_API-555)
 
 A zero-knowledge password manager. Everything is encrypted in the browser with the Web Crypto API; the server only ever stores ciphertext and never sees the master password or the keys derived from it.
+
+![zk-vault demo: register, add items with generated passwords and 2FA, search, copy, lock and unlock](docs/demo.gif)
 
 **Live demo:** https://oussamaalouatelmzoury.github.io/zk-vault/
 **API docs:** https://zk-vault-api-bqnp.onrender.com/docs
@@ -23,13 +24,13 @@ A zero-knowledge password manager. Everything is encrypted in the browser with t
 
 ## Stack
 
-| Layer    | Technology                                                                    |
-| -------- | ----------------------------------------------------------------------------- |
-| Frontend | Vue 3, TypeScript, Vite, Pinia, Vue Router, Web Crypto API                    |
-| Backend  | Python 3.13, FastAPI, asyncpg, Argon2id (argon2-cffi)                         |
-| Database | PostgreSQL 17 (Neon in production, Docker locally)                            |
-| Testing  | Vitest (crypto, TOTP), pytest against a real Postgres, Playwright end-to-end  |
-| CI/CD    | GitHub Actions, Render (API), GitHub Pages (frontend)                         |
+| Layer    | Technology                                                                   |
+| -------- | ---------------------------------------------------------------------------- |
+| Frontend | Vue 3, TypeScript, Vite, Pinia, Vue Router, Web Crypto API                   |
+| Backend  | Python 3.13, FastAPI, asyncpg, Argon2id (argon2-cffi)                        |
+| Database | PostgreSQL 17 (Neon in production, Docker locally)                           |
+| Testing  | Vitest (crypto, TOTP), pytest against a real Postgres, Playwright end-to-end |
+| CI/CD    | GitHub Actions, Render (API), GitHub Pages (frontend)                        |
 
 ## How it works
 
@@ -157,6 +158,8 @@ The end-to-end tests drive Chromium through registration, items, the generator, 
 
 CI runs linting (ruff), type checking (vue-tsc), the three test suites and a production build on every pull request. `main` is protected and only accepts changes through pull requests with green checks.
 
+The demo GIF above is recorded by a Playwright script as well: `npm run demo:record` in `frontend/`.
+
 ## Project structure
 
 ```
@@ -167,7 +170,9 @@ backend/
     queries.py     SQL
     schema.sql     tables, created at startup under an advisory lock
   tests/
+docs/              demo GIF and screenshots
 frontend/
+  demo/            Playwright script that records the demo GIF
   e2e/             Playwright end-to-end tests
   src/
     crypto/        key derivation, wrapping, item encryption, generator, TOTP
