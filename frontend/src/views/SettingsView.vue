@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api'
+import BackupPanel from '@/components/BackupPanel.vue'
 import { useAutoLock } from '@/composables/useAutoLock'
 import { useSessionStore } from '@/stores/session'
 
@@ -115,6 +116,8 @@ async function deleteAccount() {
       </button>
     </form>
 
+    <BackupPanel @expired="lock" />
+
     <section class="danger-zone">
       <h2>Delete account</h2>
       <p class="hint">
@@ -153,7 +156,7 @@ async function deleteAccount() {
   padding-top: 1.5rem;
   border-top: 1px solid var(--border);
 }
-h2 { font-size: 1.1rem; margin: 0 0 0.5rem; color: var(--danger); }
+.danger-zone h2 { font-size: 1.1rem; margin: 0 0 0.5rem; color: var(--danger); }
 .danger-zone .hint { margin-bottom: 1rem; }
 .check { display: flex; align-items: center; gap: 0.5rem; color: var(--text); }
 .check input { width: auto; }

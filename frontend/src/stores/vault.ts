@@ -52,6 +52,18 @@ export const useVaultStore = defineStore('vault', () => {
     items.value = items.value.filter((i) => i.id !== id)
   }
 
+  /** Encrypts and uploads items one by one. Returns how many were imported. */
+  async function importItems(list: VaultItem[], onProgress?: (done: number) => void) {
+    let done = 0
+    for (const data of list) {
+      const stored = await api.createItem(await encryptItem(data, key()))
+      items.value.push({ id: stored.id, data, updatedAt: stored.updated_at })
+      onProgress?.(++done)
+    }
+    items.value.sort(byTitle)
+    return done
+  }
+
   // Locking the session wipes the decrypted items from memory
   watch(
     () => session.vaultKey,
@@ -60,5 +72,5 @@ export const useVaultStore = defineStore('vault', () => {
     },
   )
 
-  return { items, loading, load, save, remove }
+  return { items, loading, load, save, remove, importItems }
 })
