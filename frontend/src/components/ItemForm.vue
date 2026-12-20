@@ -57,9 +57,11 @@ function submit() {
         <input
           v-model="form.password"
           :type="show ? 'text' : 'password'"
+          aria-label="Password"
           autocomplete="new-password"
           required
         />
+
         <button type="button" class="ghost" @click="show = !show">{{ show ? 'Hide' : 'Show' }}</button>
         <button type="button" class="ghost" @click="generate">Generate</button>
       </span>

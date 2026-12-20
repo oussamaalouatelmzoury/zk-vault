@@ -30,3 +30,6 @@ coverage/
 npm-debug.log*
 # Public build config for GitHub Pages (no secrets: only the API URL)
 !frontend/.env.production
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
