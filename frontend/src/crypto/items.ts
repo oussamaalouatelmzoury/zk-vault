@@ -27,3 +27,12 @@ export async function decryptItem(blob: EncryptedBlob, vaultKey: CryptoKey): Pro
   )
   return JSON.parse(fromUtf8(plaintext)) as VaultItem
 }
+
+export interface VaultItem {
+  title: string
+  username: string
+  password: string
+  url?: string
+  notes?: string
+  totp?: string // base32 secret or otpauth:// link, encrypted with the rest of the item
+}
