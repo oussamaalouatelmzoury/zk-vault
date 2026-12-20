@@ -1,9 +1,11 @@
 import { createHmac } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
 const PASSWORD = 'correct horse battery staple'
 const NEW_PASSWORD = 'another long master password'
+const BACKUP_PASSWORD = 'backup password for the test'
 const TOTP_SECRET = 'JBSWY3DPEHPK3PXP'
 
 const uniqueEmail = () =>
@@ -141,7 +143,13 @@ test('the server only ever receives ciphertext', async ({ page }) => {
 
   const sent = bodies.join('\n')
   expect(sent).toContain('ciphertext')
-  for (const plaintext of [PASSWORD, 'Secret bank', 'me@bank.example', 'hunter2-very-secret', TOTP_SECRET]) {
+  for (const plaintext of [
+    PASSWORD,
+    'Secret bank',
+    'me@bank.example',
+    'hunter2-very-secret',
+    TOTP_SECRET,
+  ]) {
     expect(sent).not.toContain(plaintext)
   }
 })
@@ -223,4 +231,44 @@ test('deleting the account', async ({ page }) => {
   await page.goto('/#/login')
   await unlock(page, email)
   await expect(page.getByRole('alert')).toHaveText('Invalid email or password')
+})
+
+test('export an encrypted backup and import it into another account', async ({
+  page,
+}, testInfo) => {
+  await register(page)
+  await addItem(page, { title: 'Bank', username: 'me', password: 'pw-bank-secret' })
+  await addItem(page, { title: 'GitHub', password: 'pw-github-secret', totp: TOTP_SECRET })
+
+  // Export
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByLabel('Backup password', { exact: true }).fill(BACKUP_PASSWORD)
+  await page.getByLabel('Confirm backup password').fill(BACKUP_PASSWORD)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download encrypted backup' }).click(),
+  ])
+  const file = testInfo.outputPath('backup.json')
+  await download.saveAs(file)
+
+  const contents = await readFile(file, 'utf8')
+  expect(contents).toContain('zk-vault-backup')
+  for (const plaintext of ['Bank', 'pw-bank-secret', 'pw-github-secret', TOTP_SECRET]) {
+    expect(contents).not.toContain(plaintext)
+  }
+
+  // A brand new account imports the file
+  await page.getByRole('link', { name: /Back to vault/ }).click()
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page).toHaveURL(/#\/login/) // wait for logout to finish
+  await register(page)
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByLabel('Backup or CSV file').setInputFiles(file)
+  await page.getByLabel('Password of the backup').fill(BACKUP_PASSWORD)
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(page.getByText('Imported 2 items.')).toBeVisible()
+
+  await page.getByRole('link', { name: /Back to vault/ }).click()
+  await expect(page.locator('main ul > li')).toHaveCount(2)
+  await expect(itemRow(page, 'GitHub').locator('.code')).toHaveText(/^\d{3} \d{3}$/)
 })
