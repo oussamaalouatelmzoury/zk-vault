@@ -9,6 +9,7 @@ import { useAutoLock } from '@/composables/useAutoLock'
 import type { VaultItem } from '@/crypto'
 import { useSessionStore } from '@/stores/session'
 import { useVaultStore } from '@/stores/vault'
+import TotpCode from '@/components/TotpCode.vue'
 
 const session = useSessionStore()
 const vault = useVaultStore()
@@ -103,11 +104,18 @@ useAutoLock(lock, 5)
         <ItemForm v-if="editing === id" :initial="data" @save="save" @cancel="editing = null" />
         <template v-else>
           <div class="info">
+
             <strong>{{ data.title }}</strong>
             <span class="muted">{{ data.username }}</span>
             <a v-if="data.url" :href="data.url" target="_blank" rel="noopener noreferrer">
               {{ data.url }}
             </a>
+
+            <TotpCode
+              v-if="data.totp"
+              :secret="data.totp"
+              @copy="(code) => copy(code, '2FA code')"
+            />
           </div>
           <div class="actions">
             <button v-if="data.username" class="ghost" @click="copy(data.username, 'Username')">
