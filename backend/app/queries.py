@@ -59,3 +59,14 @@ WHERE id = $1
 """
 
 DELETE_USER_SESSIONS = "DELETE FROM sessions WHERE user_id = $1"
+
+RECENT_FAILURES = """
+SELECT count(*) FROM login_failures
+WHERE email = $1 AND created_at > now() - make_interval(mins => $2)
+"""
+
+INSERT_FAILURE = "INSERT INTO login_failures (email) VALUES ($1)"
+
+CLEAR_FAILURES = "DELETE FROM login_failures WHERE email = $1"
+
+PURGE_OLD_FAILURES = "DELETE FROM login_failures WHERE created_at < now() - interval '1 day'"

@@ -39,21 +39,22 @@ flowchart LR
 2. **Authentication.** Only the *auth key* is sent to the server, which hashes it again with Argon2id. A database leak gives an attacker neither the password nor anything that decrypts the vault.
 3. **Encryption.** A random AES-256 *vault key* encrypts every item. It is stored on the server wrapped (AES-GCM) by the *encryption key*, which never leaves the browser and is created as non-extractable.
 4. **Items.** Each item is serialised to JSON and encrypted with AES-GCM using a fresh 12-byte IV. The authentication tag means any tampering is detected on decryption.
-5. **Changing the master password** re-wraps the same vault key with keys derived from the new password. No item has to be re-encrypted, and every existing session is revoked.
-6. **Deleting the account** requires the master password again and removes the user, every session and every item.
+5. **Two-factor codes.** Items can hold a TOTP secret (base32 or an `otpauth://` link). The codes are computed in the browser with HMAC from the Web Crypto API (RFC 6238), and the secret is encrypted with the rest of the item.
+6. **Changing the master password** re-wraps the same vault key with keys derived from the new password. No item has to be re-encrypted, and every existing session is revoked.
+7. **Deleting the account** requires the master password again and removes the user, every session and every item.
 
 ## Threat model
 
 ### What the server knows
 
-| Stored on the server                                      | Readable by the server? |
-| --------------------------------------------------------- | ----------------------- |
-| Email address                                             | Yes                     |
-| KDF salt and iteration count                              | Yes (not secret)        |
-| Argon2id hash of the auth key                             | Yes, but not reversible |
-| Wrapped vault key                                         | No                      |
-| Item contents (titles, usernames, passwords, URLs, notes) | No                      |
-| Number of items, their sizes and timestamps               | Yes                     |
+| Stored on the server                                               | Readable by the server? |
+| ------------------------------------------------------------------ | ----------------------- |
+| Email address                                                      | Yes                     |
+| KDF salt and iteration count                                       | Yes (not secret)        |
+| Argon2id hash of the auth key                                      | Yes, but not reversible |
+| Wrapped vault key                                                  | No                      |
+| Item contents (titles, usernames, passwords, URLs, notes, 2FA secrets) | No                  |
+| Number of items, their sizes and timestamps                        | Yes                     |
 
 ### Protected against
 
@@ -62,6 +63,7 @@ flowchart LR
 - **Network eavesdropping.** TLS in production, and the password itself is never transmitted.
 - **Tampering with stored data.** AES-GCM authentication makes decryption fail if a single bit of an item or of the wrapped vault key is changed.
 - **User enumeration.** `/prelogin` returns a stable fake salt for unknown emails; a wrong key and an unknown email get the same error; verification runs against a dummy hash so timing is equal.
+- **Online brute force.** After 5 failed logins for an email within 15 minutes the API answers `429` with `Retry-After`. Unknown emails are counted the same way, so the limit does not reveal which accounts exist.
 - **Accessing other users' data (IDOR).** Every item query is scoped by the session's user id; foreign items return 404, not 403.
 - **Session theft after the fact.** Tokens are random, stored only as SHA-256 hashes, expire after 12 hours and are revoked on logout or password change. A stolen token alone cannot change the password or delete the account: both require the master password.
 - **XSS and injected scripts.** A strict Content-Security-Policy (`script-src 'self'`, `connect-src` limited to the API) and no use of `v-html`.
@@ -74,7 +76,8 @@ flowchart LR
 - **Weak master passwords.** Key stretching slows down guessing but cannot save a password that is easy to guess. A 12-character minimum is enforced.
 - **Forgotten master passwords.** There is no recovery by design: nobody, including the server, can decrypt the vault without it.
 - **Metadata.** The server can see the email, the number of items, their approximate sizes and when they change.
-- **Online brute force.** There is no rate limiting on login yet (see roadmap). Each attempt still costs the attacker PBKDF2 on their side and Argon2id on the server.
+- **Targeted lockout.** The login limit is per email, so someone who knows your email can keep your account locked for 15 minutes at a time. They still cannot get in.
+- **2FA in the same vault.** Storing TOTP secrets next to the passwords is convenient, but whoever unlocks the vault gets both factors. Keep 2FA for critical accounts (email, bank) in a separate authenticator app.
 
 ## API
 
@@ -82,7 +85,7 @@ flowchart LR
 | ------ | -------------------------- | --------------------------------------------------------- |
 | POST   | `/v1/auth/prelogin`        | KDF salt and iterations for an email (fake for unknown)   |
 | POST   | `/v1/auth/register`        | Create an account with the auth key and wrapped vault key |
-| POST   | `/v1/auth/login`           | Session token plus the wrapped vault key                  |
+| POST   | `/v1/auth/login`           | Session token plus the wrapped vault key (rate limited)   |
 | POST   | `/v1/auth/logout`          | Revoke the current session                                |
 | GET    | `/v1/auth/me`              | Current user                                              |
 | POST   | `/v1/auth/change-password` | Rotate salt, auth key and vault key wrapping              |
@@ -115,13 +118,15 @@ npm install
 npm run dev
 ```
 
-| Variable            | Default                                         | Purpose                                  |
-| ------------------- | ----------------------------------------------- | ---------------------------------------- |
-| `DATABASE_URL`      | `postgresql://vault:vault@localhost:5434/vault` | PostgreSQL connection                    |
-| `CORS_ORIGINS`      | `http://localhost:5173`                         | Comma-separated allowed frontend origins |
-| `PRELOGIN_SECRET`   | `dev-only-change-me`                            | HMAC key for fake salts                  |
-| `SESSION_TTL_HOURS` | `12`                                            | Session lifetime                         |
-| `VITE_API_URL`      | `http://localhost:8000`                         | API used by the frontend                 |
+| Variable               | Default                                         | Purpose                                     |
+| ---------------------- | ----------------------------------------------- | ------------------------------------------- |
+| `DATABASE_URL`         | `postgresql://vault:vault@localhost:5434/vault` | PostgreSQL connection                       |
+| `CORS_ORIGINS`         | `http://localhost:5173`                         | Comma-separated allowed frontend origins    |
+| `PRELOGIN_SECRET`      | `dev-only-change-me`                            | HMAC key for fake salts                     |
+| `SESSION_TTL_HOURS`    | `12`                                            | Session lifetime                            |
+| `LOGIN_MAX_FAILURES`   | `5`                                             | Failed logins per email before `429`        |
+| `LOGIN_WINDOW_MINUTES` | `15`                                            | Window for counting failed logins           |
+| `VITE_API_URL`         | `http://localhost:8000`                         | API used by the frontend                    |
 
 ## Tests
 
@@ -129,11 +134,11 @@ npm run dev
 # Backend: integration tests against the Docker database
 cd backend && pytest -v
 
-# Frontend: crypto module and password generator
+# Frontend: crypto module, password generator and TOTP
 cd frontend && npm run test:unit -- --run
 ```
 
-The backend tests cover the full auth flow, the user-enumeration defences, password change, account deletion, item isolation between users, input validation and security headers. The frontend tests cover key derivation, wrapping, re-wrapping, encryption round-trips, tamper detection and the password generator.
+The backend tests cover the full auth flow, the user-enumeration defences, login rate limiting, password change, account deletion, item isolation between users, input validation and security headers. The frontend tests cover key derivation, wrapping, re-wrapping, encryption round-trips, tamper detection, the password generator and TOTP against the RFC 6238 test vectors.
 
 CI runs linting (ruff), type checking (vue-tsc), both test suites and a production build on every pull request. `main` is protected and only accepts changes through pull requests with green checks.
 
@@ -149,16 +154,17 @@ backend/
   tests/
 frontend/
   src/
-    crypto/        key derivation, wrapping, item encryption, generator
+    crypto/        key derivation, wrapping, item encryption, generator, TOTP
     api/           typed API client
     stores/        session (keys in memory) and decrypted vault
     composables/   auto-lock and clipboard clearing
+    components/    item form and live 2FA code
     views/         auth, vault and settings
 ```
 
 ## Roadmap
 
-- Rate limiting on `/login` and `/prelogin`
+- End-to-end tests with Playwright
 - Encrypted export and import
 - Argon2id in the browser (WebAssembly) instead of PBKDF2
 - Browser extension with autofill
